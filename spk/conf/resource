@@ -1,0 +1,8 @@
+{
+    "port-config": {
+        "protocol-file": "conf/crosspoint-sync.sc"
+    },
+    "syslog-config": {
+        "logrotate-relpath": "conf/logrotate.conf"
+    }
+}

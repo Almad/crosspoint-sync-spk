@@ -1,0 +1,61 @@
+#!/bin/sh
+# After files are installed, on both install and upgrade. Creates the state
+# directories and, only when they do not exist yet, the settings file and the
+# connector encryption key. Existing state is never overwritten.
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=common
+. "$(dirname "$0")/common"
+
+umask 077
+
+if ! mkdir -p "$DATA_DIR" "$LOG_DIR"; then
+    say "Could not create the data directories under ${PKGVAR}."
+    exit 1
+fi
+
+# Settings: written once, from the install wizard's answers. Without a wizard
+# (command-line install) the answers are unset and direct mode applies.
+config_kept=no
+if [ -f "$CONFIG_FILE" ]; then
+    config_kept=yes
+else
+    if [ "${wizard_listen_local:-false}" = "true" ]; then
+        listen=127.0.0.1
+        trust=true
+    else
+        listen=0.0.0.0
+        trust=false
+    fi
+    if ! sed -e "s|^LISTEN_ADDRESS=.*|LISTEN_ADDRESS=${listen}|" \
+        -e "s|^TRUST_PROXY=.*|TRUST_PROXY=${trust}|" \
+        "${PKGDEST}/share/config.env.default" > "${CONFIG_FILE}.new" \
+        || ! mv "${CONFIG_FILE}.new" "$CONFIG_FILE"; then
+        say "Could not write ${CONFIG_FILE}."
+        exit 1
+    fi
+fi
+
+# Connector encryption key: generated once and never changed, because logins
+# saved with it become unreadable otherwise. Skipped when a database already
+# exists without a key, so an existing server keeps its session secret.
+if [ ! -f "$SECRET_FILE" ] && [ ! -f "$DB_FILE" ] && [ "${wizard_gen_key:-true}" = "true" ]; then
+    key=$("$NODE" -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))' 2>/dev/null)
+    if [ "${#key}" -eq 64 ]; then
+        printf 'TOKEN_ENC_KEY=%s\n' "$key" > "$SECRET_FILE"
+        chmod 600 "$SECRET_FILE"
+    else
+        say "Could not generate the connector encryption key; connectors stay disabled. See the package README to add one later."
+    fi
+fi
+
+if [ "${SYNOPKG_PKG_STATUS:-}" = "INSTALL" ]; then
+    if [ "$config_kept" = "yes" ]; then
+        say "Existing settings in ${CONFIG_FILE} were kept; the wizard choices were not applied."
+    fi
+    if grep -q '^LISTEN_ADDRESS=127\.0\.0\.1' "$CONFIG_FILE"; then
+        say "CrossPoint Sync listens on 127.0.0.1:${PORT} only. Point your HTTPS reverse proxy at http://127.0.0.1:${PORT}."
+    else
+        say "CrossPoint Sync listens on port ${PORT}: open http://<NAS address>:${PORT}/. Over Tailscale use the NAS's 100.x address or MagicDNS name. If the DSM firewall is enabled, allow port ${PORT}, and for Tailscale allow source 100.64.0.0 / 255.192.0.0."
+    fi
+fi
+exit 0

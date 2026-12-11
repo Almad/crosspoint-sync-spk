@@ -1,0 +1,132 @@
+#!/bin/sh
+# Starts, stops and reports on the CrossPoint Sync server. DSM runs this as
+# the unprivileged package user. The server is one Node.js process tracked by
+# a PID file; its output goes to a log file that DSM's logrotate rotates.
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=common
+. "$(dirname "$0")/common"
+
+# True when the PID file names a live process that is our server. Sets $pid.
+# The command-line check guards against the PID having been reused.
+is_running() {
+    pid=$(cat "$PID_FILE" 2>/dev/null) || return 1
+    case "$pid" in
+        '' | *[!0-9]*) return 1 ;;
+    esac
+    kill -0 "$pid" 2>/dev/null || return 1
+    if [ -r "/proc/${pid}/cmdline" ]; then
+        tr '\0' ' ' < "/proc/${pid}/cmdline" | grep -q 'dist/index\.js' || return 1
+    fi
+    return 0
+}
+
+health_ok() {
+    "$NODE" -e 'fetch(process.argv[1]).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1));' \
+        "http://127.0.0.1:${PORT}/healthz" >/dev/null 2>&1
+}
+
+start() {
+    if is_running; then
+        return 0
+    fi
+    rm -f "$PID_FILE"
+
+    node_probe
+    rc=$?
+    if [ "$rc" -ne 0 ]; then
+        say "$(node_problem "$rc")"
+        return 1
+    fi
+
+    umask 077
+    if ! mkdir -p "$DATA_DIR" "$LOG_DIR"; then
+        say "Could not create the data directories under ${PKGVAR}."
+        return 1
+    fi
+    if ! cd "$APP_DIR"; then
+        say "The application files are missing from ${APP_DIR}; reinstall the package."
+        return 1
+    fi
+
+    (
+        # Keep running when whatever started this script goes away.
+        trap '' HUP
+        # These win over the settings files, so the port and paths cannot
+        # drift from what the package registered with DSM.
+        export NODE_ENV=production
+        export PORT
+        export DATABASE_PATH="$DB_FILE"
+        export WEB_APP_DIR="${APP_DIR}/web"
+        if [ -d "$PKGTMP" ] && [ -w "$PKGTMP" ]; then
+            export TMPDIR="$PKGTMP"
+        fi
+        exec "$NODE" \
+            --env-file-if-exists="$CONFIG_FILE" \
+            --env-file-if-exists="$SECRET_FILE" \
+            dist/index.js >> "$LOG_FILE" 2>&1 < /dev/null
+    ) &
+    child=$!
+    echo "$child" > "$PID_FILE"
+
+    # Wait for the server to answer. It migrates the database before it
+    # listens, so give it time; a process that is alive but not yet answering
+    # (or listening somewhere this check cannot reach) still counts as started.
+    i=0
+    while [ "$i" -lt 15 ]; do
+        if ! kill -0 "$child" 2>/dev/null; then
+            rm -f "$PID_FILE"
+            say "CrossPoint Sync exited during startup. Last log lines: $(tail -n 5 "$LOG_FILE" 2>/dev/null)"
+            return 1
+        fi
+        if health_ok; then
+            return 0
+        fi
+        sleep 1
+        i=$((i + 1))
+    done
+    return 0
+}
+
+stop() {
+    if ! is_running; then
+        rm -f "$PID_FILE"
+        return 0
+    fi
+    # The server closes its database on SIGTERM.
+    kill -TERM "$pid" 2>/dev/null
+    i=0
+    while kill -0 "$pid" 2>/dev/null && [ "$i" -lt 20 ]; do
+        sleep 1
+        i=$((i + 1))
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+        kill -KILL "$pid" 2>/dev/null
+    fi
+    rm -f "$PID_FILE"
+    return 0
+}
+
+case "${1:-}" in
+    start)
+        start
+        exit $?
+        ;;
+    stop)
+        stop
+        exit $?
+        ;;
+    status)
+        # 0: running. 3: not running. The PID file is left alone here so a
+        # status check during startup cannot remove it.
+        if is_running; then
+            exit 0
+        fi
+        exit 3
+        ;;
+    prestart | prestop)
+        exit 0
+        ;;
+    *)
+        exit 1
+        ;;
+esac

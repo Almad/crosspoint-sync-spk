@@ -1,0 +1,58 @@
+# Shared settings and helpers for the CrossPoint Sync package scripts.
+# Sourced by every lifecycle script. Rendered at build time: the port and the
+# Node.js package are fixed per build so that INFO, the firewall service entry
+# and the DSM shortcut always agree with what the service does.
+# shellcheck shell=sh
+# shellcheck disable=SC2034  # variables are used by the scripts that source this
+
+PKG="crosspoint-sync"
+PORT="@SERVICE_PORT@"
+NODE_PKG_NAME="@NODE_PKG@"
+NODE="/var/packages/${NODE_PKG_NAME}/target/usr/local/bin/node"
+
+PKGROOT="/var/packages/${PKG}"
+PKGDEST="${SYNOPKG_PKGDEST:-${PKGROOT}/target}"
+PKGVAR="${SYNOPKG_PKGVAR:-${PKGROOT}/var}"
+PKGTMP="${SYNOPKG_PKGTMP:-${PKGROOT}/tmp}"
+PKGDEST="${PKGDEST%/}"
+PKGVAR="${PKGVAR%/}"
+PKGTMP="${PKGTMP%/}"
+
+APP_DIR="${PKGDEST}/app"
+DATA_DIR="${PKGVAR}/data"
+LOG_DIR="${PKGVAR}/log"
+BACKUP_DIR="${PKGVAR}/backup"
+CONFIG_FILE="${PKGVAR}/config.env"
+SECRET_FILE="${PKGVAR}/secret.env"
+DB_FILE="${DATA_DIR}/crosspoint.db"
+PID_FILE="${PKGVAR}/${PKG}.pid"
+LOG_FILE="${LOG_DIR}/${PKG}.log"
+
+# Report to the package log (stderr) and, when DSM provides it, to the file
+# whose contents DSM shows to the user.
+say() {
+    echo "$*" >&2
+    if [ -n "${SYNOPKG_TEMP_LOGFILE:-}" ]; then
+        echo "$*" >> "${SYNOPKG_TEMP_LOGFILE}"
+    fi
+    return 0
+}
+
+# Can this Node.js run the server?
+# 0 yes; 42 older than 22.13; 43 built without node:sqlite; other: did not run.
+node_probe() {
+    "$NODE" -e '
+const [major, minor] = process.versions.node.split(".").map(Number);
+if (major < 22 || (major === 22 && minor < 13)) process.exit(42);
+try { require("node:sqlite"); } catch (e) { process.exit(43); }
+' >/dev/null 2>&1
+}
+
+# Message for a node_probe exit code.
+node_problem() {
+    case "$1" in
+        42) echo "CrossPoint Sync needs Node.js 22.13 or newer, but ${NODE} is older. Update the ${NODE_PKG_NAME} package." ;;
+        43) echo "The Node.js in the ${NODE_PKG_NAME} package was built without SQLite support (node:sqlite), which CrossPoint Sync requires." ;;
+        *) echo "Node.js was not found or could not run at ${NODE}. Install the ${NODE_PKG_NAME} package from Package Center." ;;
+    esac
+}

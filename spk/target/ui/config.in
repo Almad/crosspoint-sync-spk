@@ -1,0 +1,14 @@
+{
+    ".url": {
+        "com.github.almad.crosspointsync": {
+            "type": "url",
+            "title": "CrossPoint Sync",
+            "desc": "Reading progress sync server",
+            "icon": "images/icon_256.png",
+            "protocol": "http",
+            "port": "@SERVICE_PORT@",
+            "url": "/",
+            "allUsers": true
+        }
+    }
+}

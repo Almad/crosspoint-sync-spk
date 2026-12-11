@@ -1,0 +1,3 @@
+#!/bin/sh
+# Nothing to do at this step; DSM requires the script to exist.
+exit 0

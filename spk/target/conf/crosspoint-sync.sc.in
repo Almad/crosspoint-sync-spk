@@ -1,0 +1,5 @@
+[crosspoint-sync]
+title="CrossPoint Sync"
+desc="CrossPoint Sync web app and KOSync API"
+port_forward="yes"
+dst.ports="@SERVICE_PORT@/tcp"

@@ -1,0 +1,38 @@
+#!/bin/sh
+# Before an upgrade replaces the files; the old version is already stopped.
+# Copies the database aside, because the new version migrates it at its first
+# start and migrations cannot be rolled back. A failed copy stops the upgrade.
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=common
+. "$(dirname "$0")/common"
+
+umask 077
+
+[ -f "$DB_FILE" ] || exit 0
+
+if ! mkdir -p "$BACKUP_DIR"; then
+    say "Could not create ${BACKUP_DIR}; upgrade stopped so the database is not migrated without a backup."
+    exit 1
+fi
+
+# The timestamp leads the name so that names sort oldest first.
+dest="${BACKUP_DIR}/crosspoint-$(date +%Y%m%d-%H%M%S)-${SYNOPKG_OLD_PKGVER:-unknown}.db"
+if ! cp -p "$DB_FILE" "$dest"; then
+    rm -f "$dest"
+    say "Could not back up the database to ${BACKUP_DIR} (disk full?); upgrade stopped."
+    exit 1
+fi
+# Present only if the server was not shut down cleanly.
+for suffix in -wal -shm; do
+    if [ -f "${DB_FILE}${suffix}" ]; then
+        cp -p "${DB_FILE}${suffix}" "${dest}${suffix}" || true
+    fi
+done
+
+# Keep the three newest backups.
+set -- "$BACKUP_DIR"/crosspoint-*.db
+while [ "$#" -gt 3 ]; do
+    rm -f "$1" "$1-wal" "$1-shm"
+    shift
+done
+exit 0

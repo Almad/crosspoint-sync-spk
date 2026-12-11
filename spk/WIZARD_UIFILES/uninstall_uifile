@@ -1,0 +1,13 @@
+[{
+    "step_title": "Uninstall CrossPoint Sync",
+    "items": [{
+        "desc": "Your database, settings and encryption key are kept by default and reused if you install the package again."
+    }, {
+        "type": "multiselect",
+        "subitems": [{
+            "key": "wizard_delete_data",
+            "desc": "<b style=\"color: red\">Also delete all data: database, settings, encryption key, backups and logs. This cannot be undone.</b>",
+            "defaultValue": false
+        }]
+    }]
+}]

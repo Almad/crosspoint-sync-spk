@@ -1,0 +1,19 @@
+#!/bin/sh
+# Before files are installed: refuse only when the Node.js on this NAS is
+# known to be unusable. If the probe cannot run at all, let the install go
+# ahead; `start` reports the problem then.
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=common
+. "$(dirname "$0")/common"
+
+if [ -x "$NODE" ]; then
+    node_probe
+    rc=$?
+    case "$rc" in
+        42 | 43)
+            say "$(node_problem "$rc")"
+            exit 1
+            ;;
+    esac
+fi
+exit 0

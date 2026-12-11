@@ -1,0 +1,28 @@
+[{
+    "step_title": "Network access",
+    "items": [{
+        "desc": "CrossPoint Sync listens on port <b>@SERVICE_PORT@</b>. If you are reinstalling and kept your data, the choices below are ignored and your existing settings are used."
+    }, {
+        "type": "singleselect",
+        "desc": "How will readers and browsers reach it?",
+        "subitems": [{
+            "key": "wizard_listen_all",
+            "desc": "<b>Directly, over LAN and Tailscale.</b> Listens on all interfaces, plain HTTP.",
+            "defaultValue": true
+        }, {
+            "key": "wizard_listen_local",
+            "desc": "<b>Only through an HTTPS reverse proxy on this NAS.</b> Listens on 127.0.0.1 and trusts the proxy's X-Forwarded-Proto header. Port @SERVICE_PORT@ is then not reachable from LAN or Tailscale.",
+            "defaultValue": false
+        }]
+    }, {
+        "type": "multiselect",
+        "desc": "Connectors (Hardcover, Readwise and other linked services)",
+        "subitems": [{
+            "key": "wizard_gen_key",
+            "desc": "Generate the encryption key that connectors need. Linking a service also requires reaching CrossPoint Sync over HTTPS.",
+            "defaultValue": true
+        }]
+    }, {
+        "desc": "Registration is open after installation. Once your accounts exist, set REGISTRATION_DISABLED=true in /var/packages/crosspoint-sync/var/config.env and restart the package."
+    }]
+}]

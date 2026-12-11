@@ -1,0 +1,17 @@
+#!/bin/sh
+# After the files are removed. Data is kept unless the uninstall wizard's
+# "delete all data" box was ticked. DSM also runs this script (from the old
+# version) during an upgrade, with status UPGRADE, so the status check is what
+# keeps an upgrade from ever deleting data.
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=common
+. "$(dirname "$0")/common"
+
+if [ "${SYNOPKG_PKG_STATUS:-}" = "UNINSTALL" ] && [ "${wizard_delete_data:-false}" = "true" ]; then
+    # Resolve the symlink and make sure it really is this package's directory.
+    dir=$(cd "$PKGVAR" 2>/dev/null && pwd -P) || exit 0
+    case "$dir" in
+        */"$PKG") find "$dir" -mindepth 1 -delete ;;
+    esac
+fi
+exit 0
