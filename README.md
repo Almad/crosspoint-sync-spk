@@ -1,4 +1,8 @@
-# crosspoint-sync-spk
+# Synology .spk package for running CrossPoint natively
+
+Geared towards running on a tailscale machine withotu public access.
+
+**WARNING: LLM-coded. Used by me, but you have been warned.**
 
 Builds a Synology package (`.spk`) that runs
 [CrossPoint Sync](https://github.com/crosspoint-reader/crosspoint-sync) natively on a NAS,
